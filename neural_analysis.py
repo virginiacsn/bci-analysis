@@ -33,7 +33,7 @@ mky_lab = {'yod': 'MY', 'zep': 'MZ'}
 
 # Analysis parameters
 MIN_FIRING_RATE_HZ = 2         # neuron filter: minimum peak mean firing rate across targets
-GO_CUE_WINDOW = slice(10, 40)  # time bins for cross-level classification window
+GO_CUE_WINDOW = slice(30, 70)  # time bins for cross-level classification window (-50 to 150 ms from go cue)
 
 # Saving figures
 meta['figfolder'] = os.path.join(data_root, meta['task'], meta['taskAlias'], 'Figs')

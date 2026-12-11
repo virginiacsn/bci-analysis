@@ -1,103 +1,92 @@
 ## bci-analysis
 
-Analysis code for a brain-computer interface (BCI) study examining how visual feedback uncertainty affects neural population dynamics during motor control. Two rhesus macaques performed a BCI-controlled center-out reach task under two uncertainty conditions: a low-uncertainty cursor (CRS) and a high-uncertainty cloud of dots (CLD). Neural activity was recorded from multi-electrode arrays implanted in motor and premotor cortex.
+Analysis code for a brain-computer interface (BCI) study on how visual feedback uncertainty affects neural population dynamics during motor control. Two rhesus macaques performed a BCI-controlled center-out reach task to eight targets under two conditions: a low-uncertainty cursor (CRS) and a high-uncertainty cloud of dots (CLD). The scripts take spike counts from multi-electrode arrays in motor and premotor cortex, together with task and cursor data, and produce figures and statistics comparing the two conditions.
 
-These analyses are part of a larger study published in
-**Amann et al., 2025**. [[Link]](https://www.nature.com/articles/s41467-025-58738-x)
+The analyses are part of a larger study published in [Amann et al. (2025)](https://doi.org/10.1038/s41467-025-58738-x) [1].
 
----
+> The data is not included in this repository.
 
-### Repository Structure
+### Methods
 
-```
-bci-analysis/
-├── neural_analysis.py      # SVM classification of neural activity
-├── bci_progress.py         # Neural progress analysis
-├── neural_functions.py     # Core analysis functions
-├── utils.py                # General-purpose utilities
-└── images/
-    └── bci_gh.png
-```
+Two independent scripts compare the conditions: one decodes target direction from neural activity, the other measures how well neural activity drives the cursor toward the target.
 
----
+#### Neural activity classification (`neural_analysis.py`)
 
-### Analyses
+Support vector machines (SVMs) decode the instructed reach direction from neural population activity. Accuracy is estimated with 5-fold cross-validation.
 
-#### Neural Activity Classification — `neural_analysis.py`
+- **Within-level classification over time:** sliding-window SVMs are trained and tested on trials from each uncertainty level separately. This shows how information about target direction evolves relative to the go cue.
+- **Cross-level classification:** SVMs trained on CRS trials are tested on both CRS and CLD trials, in a fixed window around the go cue (-50 to 150 ms). Lower accuracy on CLD trials than on CRS trials indicates that the neural population code generalizes less well across conditions.
 
-Decodes instructed reach direction from neural population activity using support vector machines (SVMs), and compares encoding across uncertainty conditions.
+#### Neural progress (`bci_progress.py`)
 
-**Within-level classification over time**:
-Sliding-window SVMs are trained and tested on trials from each uncertainty level independently. This quantifies how target direction information evolves relative to the go cue.
+During the experiments, a velocity-based Kalman filter decoded neural activity into a cursor velocity command in real time. The **neural vector** is the part of this decoded velocity that comes from the current neural activity, projected onto velocity space.
 
-**Cross-level classification**:
-Classifiers trained on low-uncertainty (CRS) trials are tested on both CRS and CLD trials in a fixed peri-go-cue window (-50 to 150 ms). A reduction in accuracy on CLD trials relative to CRS trials indicates reduced generalization of the neural population code across conditions.
+**Neural progress** is the projection of the neural vector onto the cursor-to-target direction at each time step. This single number captures how effectively neural activity drives movement toward the target.
 
-#### Neural Progress — `bci_progress.py`
+The figure shows how the decoder turns neural activity into cursor velocity (a) and how neural progress is computed (b).
 
-During experiments, neural activity was decoded in real time into a velocity command via a velocity-based Kalman filter. The component of this decoded velocity that reflects the projection of neural activity onto velocity space is referred to as the **neural vector**.
+<img src="images/bci_gh.png" alt="Decoding of cursor velocity from neural activity, and neural progress as the projection of the neural vector onto the cursor-to-target direction" width="650">
 
-**Neural progress** is defined as the projection of the neural vector onto the cursor-to-target direction at each time step, a scalar quantity that captures how effectively neural activity drives movement toward the target.
+The main analyses compare CRS and CLD trials on:
 
-<p align="left">
-  <img src="images/bci_gh.png" width="650" />
-</p>
+- **Progress over time:** neural progress aligned to the go cue.
+- **Average progress:** neural progress averaged over time within specific windows.
+- **Direct and corrective reaches:** neural progress on reaches with a single movement and on reaches with several submovements.
+- **Submovement onset:** neural progress at the start of each submovement, split by whether it was directed toward or away from the target.
 
-Key analyses include:
+### Getting started
 
-- Neural progress over time, aligned to the go cue
-- Time-averaged neural progress within specific windows
-- Neural progress on direct vs. corrective (multi-submovement) reaches
-- Neural progress at submovement onset, stratified by whether the submovement was directed toward or away from the target
+**Requirements:** Python 3 with NumPy, pandas, SciPy, scikit-learn, Matplotlib, seaborn and tqdm.
 
----
+### Project structure
 
-### Code Overview
+| File / folder         | Description                                                   |
+| --------------------- | ------------------------------------------------------------- |
+| `neural_analysis.py`  | SVM classification of neural activity                         |
+| `bci_progress.py`     | Neural progress analysis                                      |
+| `neural_functions.py` | Data loading, trial alignment, decoding and progress metrics  |
+| `utils.py`            | File parsing, angles, statistical tests, balancing conditions |
+| `images/`             | Figure used in this README                                    |
 
-#### `neural_functions.py`
+The main functions in `neural_functions.py` are:
 
-Core functions for data loading, trial alignment, neural decoding, and progress computation:
+| Function                   | Description                                                         |
+| -------------------------- | ------------------------------------------------------------------- |
+| `task_selection()`         | Parses task files and keeps successful trials after calibration     |
+| `trackers_selection()`     | Extracts cursor position and velocity time series                   |
+| `reconstruct_KF()`         | Simulates Kalman filter decoding from spikes and decoder parameters |
+| `get_kss()`                | Computes the steady-state Kalman gain                               |
+| `extract_trial_data()`     | Aligns spikes to the go cue and returns firing rates per trial      |
+| `classify_neural_window()` | Cross-validated SVM over sliding time windows                       |
+| `classify_neural_cross()`  | SVM generalization across conditions                                |
+| `get_progress_*()`         | Neural progress metrics                                             |
+| `get_submov_*()`           | Submovement detection and selection of neighboring time points      |
+| `bin_traj()`               | Binning of trajectories by relative time within the trial           |
 
-| Function                   | Description                                                             |
-| -------------------------- | ----------------------------------------------------------------------- |
-| `task_selection()`         | Parses task files, filters to post-calibration successful trials        |
-| `trackers_selection()`     | Extracts cursor position/velocity time series                           |
-| `reconstruct_KF()`         | Simulates Kalman filter decoding from spike data and decoder parameters |
-| `extract_trial_data()`     | Aligns spike data to go cue; returns per-trial spike density matrices   |
-| `classify_neural_window()` | Cross-validated SVM over sliding time windows                           |
-| `classify_neural_cross()`  | Cross-condition SVM generalization                                      |
-| `get_progress_*()`         | Family of functions computing neural progress metrics                   |
-| `get_submov_*()`           | Submovement detection and nearest-neighbor analysis                     |
-| `bin_traj()`               | Time-aligned trajectory averaging                                       |
+The main functions in `utils.py` are:
 
-#### `utils.py`
-
-General-purpose utilities including file parsing (`txt2df`), angular math (`angle_wrap`, `angle_between`), statistical testing (`stat_test`), and trial-count balancing across conditions (`equal_cond_df`).
-
----
+| Function                          | Description                                         |
+| --------------------------------- | --------------------------------------------------- |
+| `txt2df()`                        | Parses text files                                   |
+| `angle_wrap()`, `angle_between()` | Angular math                                        |
+| `stat_test()`                     | Statistical tests between conditions                |
+| `equal_cond_df()`                 | Keeps only data points available in both conditions |
 
 ### Data
 
-Data are not included in this repository. Per-session data files are expected at `/path/to/BMI/pool_py/{subject}/` with the following naming conventions:
+<!-- TODO: add the data source and license, if the data are publicly available. -->
 
-| File pattern              | Contents                                 |
-| ------------------------- | ---------------------------------------- |
-| `*_spikes_s.csv`          | Binned spike counts (neurons × time)     |
-| `*_BCI_Task.txt`          | Trial-by-trial task data                 |
-| `*_BCI_trackers.txt`      | Cursor position and velocity time series |
-| `*_calibrated_values.mat` | Kalman filter decoder parameters         |
+- **Location:** data is not included. The scripts expect one folder per monkey, `BMI/pool_py/yod/` and `BMI/pool_py/zep/`, plus `BMI/pool_py/pool/` for merged results, inside the `data_root` folder set at the top of each script.
+- **Format:** each session has one file of each type below. Files are matched across types by sorted file name.
+- **Cache:** both scripts save processed data as `.pkl` files. In `neural_analysis.py`, set `overwrite = True` to rebuild them.
 
-Processed DataFrames are cached as `.pkl` files and reloaded via the `overwrite` flag at the top of each script.
+| File pattern              | Contents                                                        |
+| ------------------------- | --------------------------------------------------------------- |
+| `*_spikes_s.csv`          | Spike counts in 50 ms bins (time × units, first column is time) |
+| `*_BCI_Task.txt`          | Trial-by-trial task data                                        |
+| `*_BCI_trackers.txt`      | Cursor position and velocity time series                        |
+| `*_calibrated_values.mat` | Kalman filter decoder parameters                                |
 
----
+### References
 
-### Requirements
-
-- Python 3
-- NumPy
-- Pandas
-- SciPy
-- scikit-learn
-- Matplotlib
-- Seaborn
-- tqdm
+1. Amann et al. (2025). [Visual target and task-critical feedback uncertainty impair different stages of reach planning in motor cortex](https://doi.org/10.1038/s41467-025-58738-x). _Nature Communications_ 16, 3372.
